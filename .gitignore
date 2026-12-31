@@ -1,0 +1,16 @@
+/lib/
+/classes/
+/dex/
+/dist/
+/module/
+*.jar
+*.dex
+*.apk
+*.zip
+*.log
+*.report
+*.pid
+*.mode
+__pycache__/
+.idea/
+.vscode/
