@@ -1,6 +1,6 @@
 # B站国际版修复
 
-适用于 Android 版哔哩哔哩国际版（`com.bilibili.app.in`）的非官方 KernelSU 模块，作者 **Maxing**。
+适用于 Android 版哔哩哔哩国际版（`com.bilibili.app.in`）的 KernelSU 模块，作者 **Maxing**。
 
 **[下载最新安装包](https://github.com/maxinglo/Bilibili-International-Fix/releases/latest)** · [版本记录](https://github.com/maxinglo/Bilibili-International-Fix/releases) · [反馈问题](https://github.com/maxinglo/Bilibili-International-Fix/issues)
 
