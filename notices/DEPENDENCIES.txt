@@ -1,0 +1,4 @@
+dexlib2 2.5.2 - https://github.com/JesusFreke/smali - BSD-style, see smali-NOTICE.txt
+Guava 27.1-android - https://github.com/google/guava - Apache-2.0
+failureaccess 1.0.1 - https://github.com/google/guava - Apache-2.0
+jsr305 3.0.2 - https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/ - Apache-2.0
