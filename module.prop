@@ -1,6 +1,6 @@
 id=bili_mobi_cn
 name=B站国际版修复
-version=2.4.0
-versionCode=7
+version=2.4.1
+versionCode=8
 author=Maxing
-description=安装时选择原生竖屏模式或普通详情页。手机端识别并重建 Metadata/Device 及 HTTP 公共参数补丁，应用更新后自动适配兼容结构，不绑定应用版本。每60秒检测安装变化。
+description=过滤含 ad_info 的首页推荐。安装时选择原生竖屏模式或普通详情页。手机端识别并重建 Metadata/Device 及 HTTP 公共参数补丁，应用更新后自动适配兼容结构，不绑定应用版本。每60秒检测安装变化。

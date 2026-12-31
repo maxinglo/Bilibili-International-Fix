@@ -154,32 +154,39 @@ public final class MobiPatcher {
     }
     private static int gsonFeeds;
     private static final String GSON_FEED="Lcom/bilibili/pegasus/request/PegasusGsonParser;";
-    private static ClassDef patchGson(ClassDef c) throws IOException {
+    private static ClassDef patchGson(ClassDef c,boolean standard) throws IOException {
         List<Method> methods=new ArrayList<>();
         for(Method m:c.getMethods()){
             if(!m.getName().equals("read")||m.getImplementation()==null){methods.add(m);continue;}
             MutableMethodImplementation impl=new MutableMethodImplementation(m.getImplementation());
             List<BuilderInstruction> ins=impl.getInstructions();
             int at=-1;
-            boolean card=false;
-            for(int i=0;i<ins.size();i++){
+            for(int i=1;i<ins.size()-1;i++){
                 if(!(ins.get(i) instanceof ReferenceInstruction))continue;
-                Reference r=((ReferenceInstruction)ins.get(i)).getReference();
-                if(r instanceof StringReference && "card_type".equals(((StringReference)r).getString()))card=true;
-                if(r instanceof MethodReference && ins.get(i).getOpcode()==Opcode.INVOKE_VIRTUAL){
-                    MethodReference f=(MethodReference)r;
-                    if(f.getDefiningClass().equals("Lcom/google/gson/Gson;") && f.getParameterTypes().size()==2 &&
-                       f.getParameterTypes().get(1).toString().equals("Ljava/lang/Class;")){
-                        if(at!=-1)throw new IOException("Ambiguous card conversion");
-                        at=i;
-                    }
+                Reference ref=((ReferenceInstruction)ins.get(i)).getReference();
+                if(ref instanceof StringReference && "card_type".equals(((StringReference)ref).getString())){
+                    if(at!=-1)throw new IOException("Ambiguous card type lookup");
+                    at=i;
                 }
             }
-            if(!card || at<0){methods.add(m);continue;}
-            BuilderInstruction35c call=(BuilderInstruction35c)ins.get(at);
-            MethodReference helper=new org.jf.dexlib2.immutable.reference.ImmutableMethodReference(ROUTE,"jsonCard",Collections.singletonList("Ljava/lang/Object;"),"V");
-            impl.replaceInstruction(at,new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,call.getRegisterD(),1,helper));
-            impl.addInstruction(at+1,new BuilderInstruction35c(Opcode.INVOKE_VIRTUAL,3,call.getRegisterC(),call.getRegisterD(),call.getRegisterE(),0,0,call.getReference()));
+            if(at<0){methods.add(m);continue;}
+            if(ins.get(at-1).getOpcode()!=Opcode.MOVE_RESULT_OBJECT ||
+               !(ins.get(at) instanceof OneRegisterInstruction) ||
+               ins.get(at+1).getOpcode()!=Opcode.INVOKE_VIRTUAL ||
+               !m.getReturnType().startsWith("L"))throw new IOException("Unsupported card type lookup");
+            int obj=((OneRegisterInstruction)ins.get(at-1)).getRegisterA();
+            int tmp=((OneRegisterInstruction)ins.get(at)).getRegisterA();
+            BuilderInstruction35c lookup=(BuilderInstruction35c)ins.get(at+1);
+            if(tmp==obj || lookup.getRegisterCount()!=2 || lookup.getRegisterC()!=obj || lookup.getRegisterD()!=tmp)
+                throw new IOException("Unexpected card registers");
+            // 复用即将写入 card_type 的寄存器。返回 null 的卡片由列表解析器丢弃。
+            MethodReference helper=new org.jf.dexlib2.immutable.reference.ImmutableMethodReference(ROUTE,standard?"skipOrNormalize":"skipCard",Collections.singletonList("Ljava/lang/Object;"),"Z");
+            Label keep=impl.newLabelForIndex(at);
+            impl.addInstruction(at,new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,obj,1,helper));
+            impl.addInstruction(at+1,new BuilderInstruction11x(Opcode.MOVE_RESULT,tmp));
+            impl.addInstruction(at+2,new BuilderInstruction21t(Opcode.IF_EQZ,tmp,keep));
+            impl.addInstruction(at+3,new BuilderInstruction21s(Opcode.CONST_16,tmp,0));
+            impl.addInstruction(at+4,new BuilderInstruction11x(Opcode.RETURN_OBJECT,tmp));
             methods.add(new ImmutableMethod(m.getDefiningClass(),m.getName(),m.getParameters(),m.getReturnType(),m.getAccessFlags(),m.getAnnotations(),m.getHiddenApiRestrictions(),impl));
             gsonFeeds++;
             report.add("Home feed Gson before card conversion "+c.getType());
@@ -188,7 +195,7 @@ public final class MobiPatcher {
     }
     private static int feeds;
     private static final String FEED="Lcom/bilibili/pegasus/api/modelv2/PegasusFeedResponse;";
-    private static ClassDef patchFeed(ClassDef c) throws IOException {
+    private static ClassDef patchFeed(ClassDef c,boolean standard) throws IOException {
         List<Method> methods=new ArrayList<>();
         boolean changed=false;
         for(Method m:c.getMethods()){
@@ -215,7 +222,7 @@ public final class MobiPatcher {
                 if(call.getRegisterCount()!=2 || !ref.getParameterTypes().equals(Collections.singletonList("Lcom/alibaba/fastjson/JSONArray;")) ||
                    !ref.getReturnType().equals("Ljava/util/ArrayList;") || ((OneRegisterInstruction)ins.get(i-1)).getRegisterA()!=((TwoRegisterInstruction)ins.get(i)).getRegisterA())
                     throw new IOException("Unexpected home conversion");
-                MethodReference helper=new org.jf.dexlib2.immutable.reference.ImmutableMethodReference(ROUTE,"normalize",Collections.singletonList("Ljava/lang/Object;"),"V");
+                MethodReference helper=new org.jf.dexlib2.immutable.reference.ImmutableMethodReference(ROUTE,standard?"normalize":"filter",Collections.singletonList("Ljava/lang/Object;"),"V");
                 impl.replaceInstruction(i-2,new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,call.getRegisterD(),1,helper));
                 impl.addInstruction(i-1,new BuilderInstruction35c(Opcode.INVOKE_VIRTUAL,2,call.getRegisterC(),call.getRegisterD(),0,0,0,ref));
                 sites++;
@@ -309,18 +316,18 @@ public final class MobiPatcher {
             for(StringReference str:dex.getStringReferences()) if(str.getString().equals("addCommonParam") || str.getString().equals("from_module") || str.getString().equals("TMIndexApiParser")){relevant=true;break;}
             for (ClassDef c : dex.getClasses()) if (GSON_FEED.equals(c.getType()) || STORY_BUTTON.equals(c.getType()) || MODELS.contains(c.getType())) { relevant = true; break; }
             if (!relevant) continue;
-            int changesBefore=gsonFeeds+feeds+buttons+httpCount+methodsChanged, routesBefore=routes;
+            int changesBefore=gsonFeeds+feeds+buttons+httpCount+methodsChanged, feedsBefore=feeds;
             List<ClassDef> classes = new ArrayList<>();
             for (ClassDef c : dex.getClasses()) {
                 if (MODELS.contains(c.getType())) {
                     if (!found.add(c.getType())) throw new IOException("Duplicate model " + c.getType());
                     classes.add(patchClass(c));
-                } else if(!standard) classes.add(patchHttp(c));
-                else if(STORY_BUTTON.equals(c.getType())) classes.add(hideStoryButton(c));
-                else if(GSON_FEED.equals(c.getType()))classes.add(patchGson(c));
-                else classes.add(patchFeed(patchRoute(patchHttp(c))));
+                }
+                else if(standard && STORY_BUTTON.equals(c.getType())) classes.add(hideStoryButton(c));
+                else if(GSON_FEED.equals(c.getType()))classes.add(patchGson(c,standard));
+                else classes.add(patchFeed(standard?patchRoute(patchHttp(c)):patchHttp(c),standard));
             }
-            if(routes!=routesBefore) classes.add(routerHelper(patcher));
+            if(feeds!=feedsBefore) classes.add(routerHelper(patcher));
             else if(changesBefore==gsonFeeds+feeds+buttons+httpCount+methodsChanged)continue;
             MemoryDataStore store = new MemoryDataStore(data.length+65536);
             DexPool.writeTo(store, new ImmutableDexFile(dex.getOpcodes(),classes));
@@ -336,8 +343,8 @@ public final class MobiPatcher {
             if (found.contains(prefix) != proto) throw new IOException("Incomplete protobuf pair");
         if(httpCount==0) throw new IOException("No compatible HTTP common parameter writer");
         if(standard && buttons!=1)throw new IOException("Expected one story button, found "+buttons);
-        if(standard && gsonFeeds!=1)throw new IOException("No supported home Gson parser");
-        if(standard && feeds!=1)throw new IOException("Expected one home feed parser, found "+feeds);
+        if(gsonFeeds!=1)throw new IOException("No supported home Gson parser");
+        if(feeds!=1)throw new IOException("Expected one home feed parser, found "+feeds);
         if(standard && routes!=1)throw new IOException("Expected one home router, found "+routes);
         return replacements;
     }

@@ -38,11 +38,33 @@ public final class HomeRoute {
         }
         return found?out.toString():label;
     }
-    public static void normalize(Object data){
-        if(data instanceof java.util.List)for(Object o:(java.util.List)data)jsonCard(o);
+    // 两种播放模式都从首页推荐中移除含 ad_info 键的整张卡片，包括空值和 is_ad=false 的情况。
+    public static boolean skipCard(Object entry){
+        try{
+            java.util.Map card=members(entry);
+            return card!=null && card.containsKey("ad_info");
+        }catch(ReflectiveOperationException | RuntimeException ignored){
+            return false;
+        }
+    }
+    public static boolean skipOrNormalize(Object entry){
+        if(skipCard(entry))return true;
+        jsonCard(entry);
+        return false;
+    }
+    public static void filter(Object data){filterList(data,false);}
+    public static void normalize(Object data){filterList(data,true);}
+    private static void filterList(Object data,boolean standard){
+        if(!(data instanceof java.util.List))return;
+        java.util.Iterator<?> it=((java.util.List<?>)data).iterator();
+        while(it.hasNext()){
+            Object item=it.next();
+            if(skipCard(item))it.remove();
+            else if(standard)jsonCard(item);
+        }
     }
     @SuppressWarnings({"rawtypes","unchecked"})
-    public static void jsonCard(Object entry){
+    private static void jsonCard(Object entry){
         try{
             java.util.Map card=members(entry);
             if(card==null)return;
@@ -51,7 +73,6 @@ public final class HomeRoute {
             if(link==null||!(link.startsWith("bilibili://story/")||link.startsWith("bilibili://video/")))return;
             Uri u=Uri.parse(link);
             if(u.getEncodedPath()==null || !u.getEncodedPath().matches("/[1-9][0-9]{0,18}/?"))return;
-            if(card.get("ad_info")!=null && !"null".equals(card.get("ad_info").toString()))return;
             if("story".equals(u.getAuthority())){
                 card.put("uri",text(raw,u.buildUpon().authority("video").build().toString()));
                 for(String k:new String[]{"goto","card_goto"}){

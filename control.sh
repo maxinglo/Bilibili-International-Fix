@@ -2,7 +2,7 @@
 set -o pipefail
 MODDIR=${0%/*}
 PKG=com.bilibili.app.in
-BUILDER_REV=11
+BUILDER_REV=12
 BB=/data/adb/ksu/bin/busybox
 [ -x "$BB" ] || BB=/data/adb/magisk/busybox
 case "$1" in
@@ -25,8 +25,8 @@ cleanup_view() {
 }
 active_status() {
     case "$CACHED_PLAYBACK" in
-        native) state 'active: request fixes enabled, playback=native' ;;
-        standard) state 'active: request fixes enabled, playback=standard, story button and badges hidden' ;;
+        native) state 'active: request fixes enabled, ad_info=filtered, playback=native' ;;
+        standard) state 'active: request fixes enabled, ad_info=filtered, playback=standard, story button and badges hidden' ;;
         *) state 'Playback mode missing. Reinstall to choose.'; return 1 ;;
     esac
 }
